@@ -1,4 +1,28 @@
 # Change Log
+## [2.26.0] - 2026-12-01
+### Added
+- **Added** Klaviyo's `locale` profile attribute to customer profiles. The customer's language is now sent as `locale` in addition to the existing `language` custom property.
+- **Added** retries for "Added to Cart" and "Started Checkout" events: an event that cannot be sent (Klaviyo unreachable, rate limited or rejecting the request) is retried up to 5 times with increasing waits (10 minutes, 30 minutes, 2 hours, 6 hours) and is dropped after 5 attempts or 24 hours. Failed and dropped events are reported on the background jobs.
+- **Added** the database table `klaviyo_job_started_checkout_request` and the columns `attempts` and `next_attempt_at` on `klaviyo_job_cart_request`. Both are created by migrations during the plugin update.
+- **Added** up-to-date plugin documentation in `docs/` (installation, configuration, events, background jobs and product feed).
+
+### Changed
+- **Changed** the "Started Checkout" event to be sent in the background instead of while the checkout confirmation page loads. The page no longer waits for Klaviyo.
+- **Changed** the "Added to Cart" event to be sent in the background instead of during the add-to-cart request, including the events sent when a guest registers during checkout.
+- **Changed** "Started Checkout" and order events to be sent through the same queue, so a stopped worker no longer leaves Klaviyo with a checkout but no order.
+- **Changed** both events to require a running message consumer and scheduled task runner, like the order, customer and subscriber events already do. Restart running workers after the update.
+- **Changed** the timeouts for requests to Klaviyo from 30 seconds to 5 seconds (connect) and 10 seconds (request), so an unreachable Klaviyo no longer holds up the background worker for long.
+
+### Fixed
+- **Fixed** order events sending the order line item ID instead of the product ID as `ProductID` in `Items` when "Product identification field mapping" is set to Product ID. Line items without a product fall back to the product number. Flows or segments that matched on the old (incorrect) values need to be checked.
+- **Fixed** the "Partially Shipped Order" event being queued twice for one delivery state change. Klaviyo already received it only once.
+- **Fixed** one order that could not be prepared for the "Ordered Product" event stopping the "Ordered Product" events of all other orders in the same batch. Only that order is now reported as failed on the job.
+
+### Removed
+- **Removed** the outdated `CHANGELOG_DE.md`, `CHANGELOG_EN.md` and `src/Resources/doc/` files from the plugin; they are kept under `docs/archive/`.
+- **Removed** the unused `bitbucket-pipelines.yml`, `composer.lock`, the empty `dependencies/` folder and its `repositories` entry in `composer.json`.
+- **Removed** the stale, unused file `src/Resources/public/static/js/klavi-overd.js.LICENSE.txt`.
+
 ## [2.25.0] - 2026-10-27
 ### Added
 - **Added** optional date range (from/till) for the subscriber historical sync, matching the order sync.

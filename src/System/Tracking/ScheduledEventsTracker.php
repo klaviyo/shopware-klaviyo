@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Klaviyo\Integration\System\Tracking;
 
+use Klaviyo\Integration\Klaviyo\FrontendApi\DTO\StartedCheckoutEventTrackingRequest;
 use Klaviyo\Integration\Klaviyo\Gateway\Exception\TranslationException;
+use Klaviyo\Integration\Klaviyo\Gateway\Result\EventTrackingResult;
 use Klaviyo\Integration\Klaviyo\Gateway\Result\OrderTrackingResult;
 use Klaviyo\Integration\Model\CartRequestSerializer;
 use Klaviyo\Integration\System\Tracking\Event\Cart\CartEventRequestBag;
@@ -20,17 +22,20 @@ class ScheduledEventsTracker implements EventsTrackerInterface
 {
     private EntityRepository $eventRepository;
     private EntityRepository $cartEventRequestRepository;
+    private EntityRepository $startedCheckoutRequestRepository;
     private CartRequestSerializer $cartRequestSerializer;
     private LoggerInterface $logger;
 
     public function __construct(
         EntityRepository $eventRepository,
         EntityRepository $cartEventRequestRepository,
+        EntityRepository $startedCheckoutRequestRepository,
         CartRequestSerializer $cartRequestSerializer,
         LoggerInterface $logger
     ) {
         $this->eventRepository = $eventRepository;
         $this->cartEventRequestRepository = $cartEventRequestRepository;
+        $this->startedCheckoutRequestRepository = $startedCheckoutRequestRepository;
         $this->cartRequestSerializer = $cartRequestSerializer;
         $this->logger = $logger;
     }
@@ -74,7 +79,21 @@ class ScheduledEventsTracker implements EventsTrackerInterface
         return $this->trackCustomerEventsForBackgroundProcessing($context, $trackingBag, self::CUSTOMER_WRITTEN_EVENT);
     }
 
-    public function trackAddedToCart(Context $context, CartEventRequestBag $requestBag): void
+    public function trackStartedCheckout(
+        Context $context,
+        StartedCheckoutEventTrackingRequest $request,
+        string $salesChannelId
+    ): EventTrackingResult {
+        $this->startedCheckoutRequestRepository->create([[
+            'id' => Uuid::randomHex(),
+            'salesChannelId' => $salesChannelId,
+            'serializedRequest' => $this->cartRequestSerializer->encode($request),
+        ]], $context);
+
+        return new EventTrackingResult();
+    }
+
+    public function trackAddedToCart(Context $context, CartEventRequestBag $requestBag): EventTrackingResult
     {
         $scheduledEventRequests = [];
 
@@ -89,6 +108,8 @@ class ScheduledEventsTracker implements EventsTrackerInterface
         }
 
         $this->cartEventRequestRepository->create($scheduledEventRequests, $context);
+
+        return new EventTrackingResult();
     }
 
     private function trackCustomerEventsForBackgroundProcessing(

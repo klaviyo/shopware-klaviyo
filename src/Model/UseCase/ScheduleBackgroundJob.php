@@ -201,6 +201,22 @@ class ScheduleBackgroundJob
         $this->scheduler->schedule($jobMessage);
     }
 
+    public function scheduleStartedCheckoutEventsSyncJob(
+        array $eventRequestIds,
+        string $parentJobId,
+        Context $context
+    ): void {
+        $jobMessage = new Message\StartedCheckoutEventSyncMessage(
+            Uuid::randomHex(),
+            $parentJobId,
+            $eventRequestIds,
+            null,
+            $context
+        );
+
+        $this->scheduler->schedule($jobMessage);
+    }
+
     public function scheduleEventsProcessingJob(): void
     {
         // Here we have context-less process
