@@ -7,10 +7,10 @@ namespace Klaviyo\Integration\EventListener;
 use Klaviyo\Integration\Configuration\Configuration;
 use Klaviyo\Integration\Entity\Helper\NewsletterSubscriberHelper;
 use Klaviyo\Integration\Klaviyo\FrontendApi\Translator;
-use Klaviyo\Integration\Klaviyo\Gateway\KlaviyoGateway;
 use Klaviyo\Integration\Klaviyo\Gateway\Translator\CustomerPropertiesTranslator;
 use Klaviyo\Integration\Klaviyo\Gateway\Translator\NewsletterSubscriberPropertiesTranslator;
 use Klaviyo\Integration\Model\Channel\GetValidChannelConfig;
+use Klaviyo\Integration\System\Tracking\ScheduledEventsTracker;
 use Klaviyo\Integration\Utils\Logger\ContextHelper;
 use Psr\Log\LoggerInterface;
 use Shopware\Core\Framework\Struct\ArrayStruct;
@@ -45,7 +45,7 @@ class AddPluginExtensionToPageDTOEventListener implements EventSubscriberInterfa
      * @deprecated unused, will be removed in a future release
      */
     private NewsletterSubscriberPropertiesTranslator $newsletterSubscriberPropertiesTranslator;
-    private KlaviyoGateway $klaviyoGateway;
+    private ScheduledEventsTracker $scheduledEventsTracker;
 
     /**
      * @deprecated $customerPropertiesTranslator, $newsletterSubscriberHelper, $requestStack and
@@ -60,7 +60,7 @@ class AddPluginExtensionToPageDTOEventListener implements EventSubscriberInterfa
         NewsletterSubscriberHelper $newsletterSubscriberHelper,
         RequestStack $requestStack,
         NewsletterSubscriberPropertiesTranslator $newsletterSubscriberPropertiesTranslator,
-        KlaviyoGateway $klaviyoGateway,
+        ScheduledEventsTracker $scheduledEventsTracker
     ) {
         $this->getValidChannelConfig = $getValidChannelConfig;
         $this->customerPropertiesTranslator = $customerPropertiesTranslator;
@@ -70,7 +70,7 @@ class AddPluginExtensionToPageDTOEventListener implements EventSubscriberInterfa
         $this->newsletterSubscriberHelper = $newsletterSubscriberHelper;
         $this->requestStack = $requestStack;
         $this->newsletterSubscriberPropertiesTranslator = $newsletterSubscriberPropertiesTranslator;
-        $this->klaviyoGateway = $klaviyoGateway;
+        $this->scheduledEventsTracker = $scheduledEventsTracker;
     }
 
     public static function getSubscribedEvents(): array
@@ -190,10 +190,14 @@ class AddPluginExtensionToPageDTOEventListener implements EventSubscriberInterfa
             $cart = $event->getPage()->getCart();
 
             $eventDTO = $this->startedCheckoutEventTrackingRequestTranslator->translate($context, $cart);
-            $this->klaviyoGateway->trackStartedCheckoutRequests($salesChannelContext->getSalesChannelId(), [$eventDTO]);
+            $this->scheduledEventsTracker->trackStartedCheckout(
+                $salesChannelContext->getContext(),
+                $eventDTO,
+                $salesChannelContext->getSalesChannelId()
+            );
         } catch (\Throwable $throwable) {
             $this->logger->error(
-                'Could not track Checkout started event after checkout page loaded',
+                'Could not track Started Checkout event on checkout page load',
                 ContextHelper::createContextFromException($throwable)
             );
         }
