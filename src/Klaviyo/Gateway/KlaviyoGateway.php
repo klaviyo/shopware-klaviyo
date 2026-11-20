@@ -105,7 +105,7 @@ class KlaviyoGateway
                     $this->logger->error($e->getMessage());
                     $result->addFailedOrder(
                         $event->getOrder()->getId(),
-                        throw new TranslationException('Something went wrong with the translation of the request to the ordered product event')
+                        new TranslationException('Something went wrong with the translation of the request to the ordered product event')
                     );
                 }
             }

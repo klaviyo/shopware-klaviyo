@@ -14,8 +14,8 @@ class ClientConfigurationFactory
     private const TRACKING_ENDPOINT_URL = 'https://a.klaviyo.com/api/events';
     private const IDENTIFY_ENDPOINT_URL = 'https://a.klaviyo.com/api/profile-import';
     private const GLOBAL_NEW_ENDPOINT_URL = 'https://a.klaviyo.com/api';
-    private const REQUEST_TIMEOUT = 30;
-    private const CONNECTION_TIMEOUT = 30;
+    private const REQUEST_TIMEOUT = 10;
+    private const CONNECTION_TIMEOUT = 5;
 
     private ConfigurationRegistry $pluginConfigurationRegistry;
 

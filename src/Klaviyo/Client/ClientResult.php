@@ -28,6 +28,19 @@ class ClientResult
     }
 
     /**
+     * @return \Throwable[]
+     */
+    public function getErrorsForRequest(object $request): array
+    {
+        return $this->errors[spl_object_id($request)] ?? [];
+    }
+
+    public function findRequestResponse(object $request): ?object
+    {
+        return $this->responses[spl_object_id($request)] ?? null;
+    }
+
+    /**
      * @throws \Exception
      */
     public function getRequestResponse(object $request): object
