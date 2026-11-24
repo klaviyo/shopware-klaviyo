@@ -38,6 +38,10 @@ class IdentifyProfileRequestNormalizer extends AbstractNormalizer
             'title' => $customerProperties->getTitle(),
         ]]];
 
+        if (!empty($customerProperties->getLocaleCode())) {
+            $data['data']['attributes']['locale'] = $customerProperties->getLocaleCode();
+        }
+
         $properties = array_filter([
             'birthday' => $customerProperties->getBirthday(),
             'language' => $customerProperties->getLocaleCode(),

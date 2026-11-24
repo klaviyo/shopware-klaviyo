@@ -61,7 +61,7 @@ class ProductEventRequestTranslator
             $customerProperties,
             $lineItem->getUnitPrice(),
             $context->orderIdentificationFlag == 'order-id' ? $lineItem->getOrderId() : $orderEntity->getOrderNumber(),
-            $context->productIdentificationType == 'product-id' ? $lineItem->getProductId() : $productNumber,
+            $context->productIdentificationType == 'product-id' ? ($lineItem->getProductId() ?? $productNumber) : $productNumber,
             $productNumber,
             $lineItem->getLabel(),
             $lineItem->getQuantity(),

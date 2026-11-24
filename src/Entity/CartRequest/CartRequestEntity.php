@@ -11,6 +11,8 @@ class CartRequestEntity extends Entity
 
     protected string $salesChannelId;
     protected string $serializedRequest;
+    protected int $attempts = 0;
+    protected ?\DateTimeInterface $nextAttemptAt = null;
 
     public function getSalesChannelId(): string
     {
@@ -30,5 +32,25 @@ class CartRequestEntity extends Entity
     public function setSerializedRequest(string $serializedRequest): void
     {
         $this->serializedRequest = $serializedRequest;
+    }
+
+    public function getAttempts(): int
+    {
+        return $this->attempts;
+    }
+
+    public function setAttempts(int $attempts): void
+    {
+        $this->attempts = $attempts;
+    }
+
+    public function getNextAttemptAt(): ?\DateTimeInterface
+    {
+        return $this->nextAttemptAt;
+    }
+
+    public function setNextAttemptAt(?\DateTimeInterface $nextAttemptAt): void
+    {
+        $this->nextAttemptAt = $nextAttemptAt;
     }
 }

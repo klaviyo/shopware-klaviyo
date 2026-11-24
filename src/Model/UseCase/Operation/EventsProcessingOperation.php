@@ -6,7 +6,10 @@ namespace Klaviyo\Integration\Model\UseCase\Operation;
 
 use Klaviyo\Integration\Async\Message\EventsProcessingMessage;
 use Klaviyo\Integration\Entity\Event\EventEntity;
+use Klaviyo\Integration\Entity\CartRequest\CartRequestDefinition;
+use Klaviyo\Integration\Entity\StartedCheckoutRequest\StartedCheckoutRequestDefinition;
 use Klaviyo\Integration\Model\Channel\GetValidChannels;
+use Klaviyo\Integration\Model\QueuedEventRequestClaimer;
 use Klaviyo\Integration\Model\UseCase\ScheduleBackgroundJob;
 use Klaviyo\Integration\System\Tracking\EventsTrackerInterface;
 use Klaviyo\Integration\Od\Scheduler\Model\Job\GeneratingHandlerInterface;
@@ -25,6 +28,13 @@ class EventsProcessingOperation implements JobHandlerInterface, GeneratingHandle
     public const HANDLER_CODE = 'od-klaviyo-events-sync-handler';
     public const REALTIME_SUBSCRIBERS_OPERATION_LABEL = 'real-time-subscribers-sync-operation';
 
+    private const QUEUED_REQUESTS_BATCH_SIZE = 100;
+    private const QUEUED_REQUESTS_MAX_BATCHES = 50;
+    /**
+     * Purge batches per table per run. Capped so a large backlog cannot keep the worker busy deleting.
+     */
+    private const PURGE_MAX_BATCHES = 20;
+
     /**
      * @var JobResult
      */
@@ -36,9 +46,9 @@ class EventsProcessingOperation implements JobHandlerInterface, GeneratingHandle
     private EntityRepositoryInterface $eventRepository;
 
     /**
-     * @var EntityRepositoryInterface
+     * @var QueuedEventRequestClaimer
      */
-    private EntityRepositoryInterface $cartEventRequestRepository;
+    private QueuedEventRequestClaimer $queuedEventRequestClaimer;
 
     /**
      * @var ScheduleBackgroundJob
@@ -57,20 +67,20 @@ class EventsProcessingOperation implements JobHandlerInterface, GeneratingHandle
 
     /**
      * @param EntityRepositoryInterface $eventRepository
-     * @param EntityRepositoryInterface $cartEventRequestRepository
+     * @param QueuedEventRequestClaimer $queuedEventRequestClaimer
      * @param ScheduleBackgroundJob $scheduleBackgroundJob
      * @param GetValidChannels $getValidChannels
      * @param LoggerInterface $logger
      */
     public function __construct(
         EntityRepositoryInterface $eventRepository,
-        EntityRepositoryInterface $cartEventRequestRepository,
+        QueuedEventRequestClaimer $queuedEventRequestClaimer,
         ScheduleBackgroundJob $scheduleBackgroundJob,
         GetValidChannels $getValidChannels,
         LoggerInterface $logger
     ) {
         $this->eventRepository = $eventRepository;
-        $this->cartEventRequestRepository = $cartEventRequestRepository;
+        $this->queuedEventRequestClaimer = $queuedEventRequestClaimer;
         $this->scheduleBackgroundJob = $scheduleBackgroundJob;
         $this->getValidChannels = $getValidChannels;
         $this->logger = $logger;
@@ -93,17 +103,35 @@ class EventsProcessingOperation implements JobHandlerInterface, GeneratingHandle
             );
         $channelIds = \array_values($channelIds);
 
+        // Before the channel check: queued requests must not outlive the retention limit when no channel is valid.
+        $this->purgeQueuedRequests(CartRequestDefinition::ENTITY_NAME, 'cart');
+        $this->purgeQueuedRequests(StartedCheckoutRequestDefinition::ENTITY_NAME, 'started checkout');
+
         if (empty($channelIds)) {
             $this->jobResult->addMessage(
                 new Message\WarningMessage('There are no configured channels - skipping.')
             );
+
             return $this->jobResult;
         }
 
         $this->processOrderEvents($context, $message->getJobId(), $channelIds);
-        $this->processCartEvents($context, $message->getJobId(), $channelIds);
         $this->processCustomerProfileEvents($context, $message->getJobId(), $channelIds);
         $this->processSubscriberEvents($context, $message->getJobId(), $channelIds);
+
+        $jobId = $message->getJobId();
+        $this->processQueuedRequests(
+            CartRequestDefinition::ENTITY_NAME,
+            'cart',
+            $channelIds,
+            fn (array $ids) => $this->scheduleBackgroundJob->scheduleCartEventsSyncJob($ids, $jobId, $context)
+        );
+        $this->processQueuedRequests(
+            StartedCheckoutRequestDefinition::ENTITY_NAME,
+            'started checkout',
+            $channelIds,
+            fn (array $ids) => $this->scheduleBackgroundJob->scheduleStartedCheckoutEventsSyncJob($ids, $jobId, $context)
+        );
 
         return $this->jobResult;
     }
@@ -140,31 +168,82 @@ class EventsProcessingOperation implements JobHandlerInterface, GeneratingHandle
     }
 
     /**
-     * @param Context $context
-     * @param string $parentJobId
-     * @param array $channelIds
-     *
-     * @return void
+     * Guarded so a missing table or column right after a plugin update cannot block the other event types.
      */
-    private function processCartEvents(Context $context, string $parentJobId, array $channelIds): void
+    private function purgeQueuedRequests(string $table, string $label): void
     {
-        $total = 0;
-        $criteria = new Criteria();
-        $criteria->addFilter(new EqualsAnyFilter('salesChannelId', $channelIds));
-        $criteria->addSorting(new FieldSorting('createdAt', FieldSorting::DESCENDING));
-        $criteria->setLimit(100);
-        $iterator = new RepositoryIterator($this->cartEventRequestRepository, $context, $criteria);
+        try {
+            $dropped = 0;
 
-        while (($eventRequestIds = $iterator->fetchIds()) !== null) {
-            $total += \count($eventRequestIds);
-            $this->scheduleBackgroundJob->scheduleCartEventsSyncJob($eventRequestIds, $parentJobId, $context);
-        }
+            for ($batch = 0; $batch < self::PURGE_MAX_BATCHES; ++$batch) {
+                $batchDropped = $this->queuedEventRequestClaimer->purge($table);
+                $dropped += $batchDropped;
 
-        if ($total > 0) {
-            $this->jobResult->addMessage(
-                new Message\InfoMessage(\sprintf('Total %s cart events was scheduled.', $total))
-            );
+                if ($batchDropped === 0) {
+                    break;
+                }
+            }
+
+            if ($dropped > 0) {
+                $droppedMessage = \sprintf(
+                    'Dropped %s %s events that could not be sent within %s attempts or %s hours.',
+                    $dropped,
+                    $label,
+                    QueuedEventRequestClaimer::MAX_ATTEMPTS,
+                    QueuedEventRequestClaimer::MAX_AGE_HOURS
+                );
+                // An error, not a warning: the scheduler deletes a job without child jobs unless it has errors.
+                $this->logger->error($droppedMessage);
+                $this->jobResult->addMessage(new Message\ErrorMessage($droppedMessage));
+            }
+        } catch (\Throwable $e) {
+            $this->addQueueFailure($label, $e);
         }
+    }
+
+    /**
+     * Guarded so a missing table or column right after a plugin update cannot block the other event types.
+     *
+     * @param callable(string[]): void $scheduleJob
+     */
+    private function processQueuedRequests(string $table, string $label, array $channelIds, callable $scheduleJob): void
+    {
+        try {
+            $total = 0;
+
+            for ($batch = 0; $batch < self::QUEUED_REQUESTS_MAX_BATCHES; ++$batch) {
+                $ids = $this->queuedEventRequestClaimer->claim($table, $channelIds, self::QUEUED_REQUESTS_BATCH_SIZE);
+
+                if (empty($ids)) {
+                    break;
+                }
+
+                $total += \count($ids);
+                $scheduleJob($ids);
+            }
+
+            if ($total > 0) {
+                $this->jobResult->addMessage(
+                    new Message\InfoMessage(\sprintf('Total %s %s events was scheduled.', $total, $label))
+                );
+            }
+        } catch (\Throwable $e) {
+            $this->addQueueFailure($label, $e);
+        }
+    }
+
+    private function addQueueFailure(string $label, \Throwable $e): void
+    {
+        $this->logger->error(
+            \sprintf('Could not process %s events, reason: %s', $label, $e->getMessage()),
+            ['exception' => $e]
+        );
+        // An error, not a warning: the scheduler deletes a job without child jobs unless it has errors.
+        $this->jobResult->addMessage(
+            new Message\ErrorMessage(
+                \sprintf('%s events could not be processed. See the logs for detailed information', \ucfirst($label))
+            )
+        );
     }
 
     /**

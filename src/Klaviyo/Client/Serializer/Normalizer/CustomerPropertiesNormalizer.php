@@ -29,7 +29,7 @@ class CustomerPropertiesNormalizer implements NormalizerInterface
             $object->getCustomFields()
         );
 
-        return [
+        $attributes = [
                 'email' => $object->getEmail(),
                 'first_name' => $object->getFirstName(),
                 'last_name' => $object->getLastName(),
@@ -43,6 +43,12 @@ class CustomerPropertiesNormalizer implements NormalizerInterface
                 ],
                 'properties' => $properties,
             ];
+
+        if (!empty($object->getLocaleCode())) {
+            $attributes['locale'] = $object->getLocaleCode();
+        }
+
+        return $attributes;
     }
 
     public function supportsNormalization($data, string $format = null): bool

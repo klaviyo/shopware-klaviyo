@@ -71,6 +71,7 @@ class Lifecycle
     {
         $this->connection->executeStatement('DROP TABLE IF EXISTS `klaviyo_job_event`');
         $this->connection->executeStatement('DROP TABLE IF EXISTS `klaviyo_job_cart_request`');
+        $this->connection->executeStatement('DROP TABLE IF EXISTS `klaviyo_job_started_checkout_request`');
         $this->connection->executeStatement('DROP TABLE IF EXISTS `klaviyo_flag_storage`');
         $this->connection->executeStatement('DROP TABLE IF EXISTS `klaviyo_checkout_mapping`');
         $this->connection->executeStatement('DROP TABLE IF EXISTS `od_scheduler_job_message`');

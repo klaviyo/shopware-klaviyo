@@ -24,7 +24,7 @@ class UpdateProfileRequestNormalizer extends AbstractNormalizer
             $customerProperties->getCustomFields()
         );
 
-        return ['data' => ['type' => 'profile', 'id' => $object->getProfileId(), 'attributes' => [
+        $data = ['data' => ['type' => 'profile', 'id' => $object->getProfileId(), 'attributes' => [
             'email' => $customerProperties->getEmail(),
             'phone_number' => $customerProperties->getPhoneNumber(),
             'first_name' => $customerProperties->getFirstName(),
@@ -38,6 +38,12 @@ class UpdateProfileRequestNormalizer extends AbstractNormalizer
             ],
             'properties' => $properties,
         ]]];
+
+        if (!empty($customerProperties->getLocaleCode())) {
+            $data['data']['attributes']['locale'] = $customerProperties->getLocaleCode();
+        }
+
+        return $data;
     }
 
     public function supportsNormalization($data, string $format = null): bool
