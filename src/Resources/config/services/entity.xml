@@ -17,6 +17,9 @@
         <service id="Klaviyo\Integration\Entity\CheckoutMapping\CheckoutMappingDefinition">
             <tag name="shopware.entity.definition" entity="klaviyo_checkout_mapping"/>
         </service>
+        <service id="Klaviyo\Integration\Entity\StartedCheckoutRequest\StartedCheckoutRequestDefinition">
+            <tag name="shopware.entity.definition" entity="klaviyo_job_started_checkout_request"/>
+        </service>
     </services>
 
 </container>

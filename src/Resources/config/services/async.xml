@@ -78,11 +78,15 @@
         <!-- /Message Handlers and Scheduled Tasks -->
 
         <!-- Operations' definitions -->
+        <service id="Klaviyo\Integration\Model\QueuedEventRequestClaimer">
+            <argument type="service" id="Doctrine\DBAL\Connection"/>
+        </service>
         <service id="Klaviyo\Integration\Model\UseCase\Operation\EventsProcessingOperation">
             <argument type="service" id="klaviyo_job_event.repository"/>
-            <argument type="service" id="klaviyo_job_cart_request.repository"/>
+            <argument type="service" id="Klaviyo\Integration\Model\QueuedEventRequestClaimer"/>
             <argument type="service" id="Klaviyo\Integration\Model\UseCase\ScheduleBackgroundJob"/>
             <argument type="service" id="Klaviyo\Integration\Model\Channel\GetValidChannels"/>
+            <argument type="service" id="monolog.logger.od_klaviyo"/>
             <tag name="od.job_handler" code="od-klaviyo-events-sync-handler"/>
         </service>
         <service id="Klaviyo\Integration\Model\UseCase\Operation\CartEventSyncOperation">
@@ -90,7 +94,16 @@
             <argument type="service" id="klaviyo_job_cart_request.repository"/>
             <argument type="service" id="Klaviyo\Integration\Model\CartRequestSerializer"/>
             <argument type="service" id="monolog.logger.od_klaviyo"/>
+            <argument type="service" id="Klaviyo\Integration\Model\QueuedEventRequestClaimer"/>
             <tag name="od.job_handler" code="od-klaviyo-cart-event-sync-handler"/>
+        </service>
+        <service id="Klaviyo\Integration\Model\UseCase\Operation\StartedCheckoutEventSyncOperation">
+            <argument type="service" id="Klaviyo\Integration\System\Tracking\EventsTracker"/>
+            <argument type="service" id="klaviyo_job_started_checkout_request.repository"/>
+            <argument type="service" id="Klaviyo\Integration\Model\CartRequestSerializer"/>
+            <argument type="service" id="monolog.logger.od_klaviyo"/>
+            <argument type="service" id="Klaviyo\Integration\Model\QueuedEventRequestClaimer"/>
+            <tag name="od.job_handler" code="od-klaviyo-started-checkout-event-sync-handler"/>
         </service>
         <service id="Klaviyo\Integration\Model\UseCase\Operation\CustomerProfileSyncOperation">
             <argument type="service" id="Klaviyo\Integration\System\Tracking\EventsTracker"/>

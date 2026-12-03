@@ -6,7 +6,11 @@ namespace Klaviyo\Integration\System\Tracking;
 
 use Klaviyo\Integration\Configuration\ConfigurationRegistry;
 use Klaviyo\Integration\Exception\JobRuntimeWarningException;
+use Klaviyo\Integration\Klaviyo\Client\ApiTransfer\Message\EventTracking\Common\EventTrackingResponse;
+use Klaviyo\Integration\Klaviyo\Client\ClientResult;
+use Klaviyo\Integration\Klaviyo\FrontendApi\DTO\StartedCheckoutEventTrackingRequest;
 use Klaviyo\Integration\Klaviyo\Gateway\KlaviyoGateway;
+use Klaviyo\Integration\Klaviyo\Gateway\Result\EventTrackingResult;
 use Klaviyo\Integration\Klaviyo\Gateway\Result\OrderTrackingResult;
 use Klaviyo\Integration\System\Tracking\Event\Cart\CartEventRequestBag;
 use Klaviyo\Integration\System\Tracking\Event\Customer\ProfileEventsBag;
@@ -127,17 +131,25 @@ class EventsTracker implements EventsTrackerInterface
         return $trackingResult;
     }
 
-    public function trackAddedToCart(Context $context, CartEventRequestBag $requestBag): void
+    public function trackAddedToCart(Context $context, CartEventRequestBag $requestBag): EventTrackingResult
     {
+        $trackingResult = new EventTrackingResult();
+
         foreach ($requestBag->all() as $channelId => $events) {
             $configuration = $this->configurationRegistry->getConfiguration($channelId);
 
             if (!$configuration->isTrackAddedToCart()) {
-                return;
+                continue;
             }
 
-            $this->gateway->trackAddedToCartRequests($channelId, $events);
+            $clientResult = $this->gateway->trackAddedToCartRequests($channelId, $events);
+
+            foreach ($events as $event) {
+                $this->collectRequestErrors($clientResult, $event, $trackingResult);
+            }
         }
+
+        return $trackingResult;
     }
 
     public function trackCustomerWritten(Context $context, ProfileEventsBag $trackingBag): array
@@ -247,5 +259,57 @@ class EventsTracker implements EventsTrackerInterface
         }
 
         return $trackingResult;
+    }
+
+    public function trackStartedCheckout(
+        Context $context,
+        StartedCheckoutEventTrackingRequest $request,
+        string $salesChannelId
+    ): EventTrackingResult {
+        $trackingResult = new EventTrackingResult();
+        $configuration = $this->configurationRegistry->getConfiguration($salesChannelId);
+
+        if (!$configuration->isTrackStartedCheckout()) {
+            return $trackingResult;
+        }
+
+        $clientResult = $this->gateway->trackStartedCheckoutRequests($salesChannelId, [$request]);
+
+        $this->collectRequestErrors($clientResult, $request, $trackingResult);
+
+        return $trackingResult;
+    }
+
+    private function collectRequestErrors(
+        ClientResult $clientResult,
+        object $request,
+        EventTrackingResult $trackingResult
+    ): void {
+        $errors = $clientResult->getErrorsForRequest($request);
+
+        foreach ($errors as $error) {
+            $trackingResult->addFailedRequest($request, $error);
+        }
+
+        $response = $clientResult->findRequestResponse($request);
+
+        if ($response === null) {
+            if (empty($errors)) {
+                // Delivery is unknown, so keep the event for a retry.
+                $trackingResult->addFailedRequest(
+                    $request,
+                    new \RuntimeException('No response was received for the Klaviyo event.')
+                );
+            }
+
+            return;
+        }
+
+        if ($response instanceof EventTrackingResponse && !$response->isSuccess()) {
+            $trackingResult->addFailedRequest($request, new \RuntimeException(\sprintf(
+                'Klaviyo rejected the event, reason: %s',
+                $response->getErrorDetails() ?? 'unknown'
+            )));
+        }
     }
 }
