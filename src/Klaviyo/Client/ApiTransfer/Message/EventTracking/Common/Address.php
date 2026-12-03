@@ -14,7 +14,7 @@ class Address
     private ?string $regionCode;
     private ?string $countryName;
     private ?string $countryCode;
-    private string $zip;
+    private ?string $zip;
     private ?string $phone;
 
     public function __construct(
@@ -28,7 +28,7 @@ class Address
         ?string $regionCode,
         ?string $countryName,
         ?string $countryCode,
-        string $zip,
+        ?string $zip,
         ?string $phone
     ) {
         $this->firstName = $firstName;
@@ -95,7 +95,7 @@ class Address
         return $this->countryCode;
     }
 
-    public function getZip(): string
+    public function getZip(): ?string
     {
         return $this->zip;
     }

@@ -150,8 +150,10 @@ class OrderStateChangedEventListener implements EventSubscriberInterface
 
         if ($event->getTransitionSide() === StateMachineStateChangeEvent::STATE_MACHINE_TRANSITION_SIDE_ENTER
             && $event->getTransition()->getEntityName() === OrderDeliveryDefinition::ENTITY_NAME
-            && ($state->getTechnicalName() === OrderDeliveryStates::STATE_SHIPPED && $configuration->isTrackShippedOrder()) ||
-            ($state->getTechnicalName() === OrderDeliveryStates::STATE_PARTIALLY_SHIPPED && $configuration->isTrackShippedOrder())
+            && (
+                ($state->getTechnicalName() === OrderDeliveryStates::STATE_SHIPPED && $configuration->isTrackShippedOrder()) ||
+                ($state->getTechnicalName() === OrderDeliveryStates::STATE_PARTIALLY_SHIPPED && $configuration->isTrackShippedOrder())
+            )
         ) {
             $this->trackEvent($event->getContext(), $order, $state->getTechnicalName());
         }

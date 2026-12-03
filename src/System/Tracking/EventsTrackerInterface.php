@@ -2,10 +2,12 @@
 
 namespace Klaviyo\Integration\System\Tracking;
 
+use Klaviyo\Integration\Klaviyo\Gateway\Result\EventTrackingResult;
 use Klaviyo\Integration\Klaviyo\Gateway\Result\OrderTrackingResult;
 use Klaviyo\Integration\System\Tracking\Event\Cart\CartEventRequestBag;
 use Klaviyo\Integration\System\Tracking\Event\Customer\ProfileEventsBag;
 use Klaviyo\Integration\System\Tracking\Event\Order\OrderTrackingEventsBag;
+use Klaviyo\Integration\Klaviyo\FrontendApi\DTO\StartedCheckoutEventTrackingRequest;
 use Shopware\Core\Framework\Context;
 
 interface EventsTrackerInterface
@@ -54,7 +56,7 @@ interface EventsTrackerInterface
 
     public function trackShippedOrder(Context $context, OrderTrackingEventsBag $trackingBag): OrderTrackingResult;
 
-    public function trackAddedToCart(Context $context, CartEventRequestBag $requestBag);
+    public function trackAddedToCart(Context $context, CartEventRequestBag $requestBag): EventTrackingResult;
 
     public function trackCustomerWritten(Context $context, ProfileEventsBag $trackingBag);
 
@@ -67,4 +69,10 @@ interface EventsTrackerInterface
         Context $context,
         OrderTrackingEventsBag $trackingBag
     ): OrderTrackingResult;
+
+    public function trackStartedCheckout(
+        Context $context,
+        StartedCheckoutEventTrackingRequest $request,
+        string $salesChannelId
+    ): EventTrackingResult;
 }
