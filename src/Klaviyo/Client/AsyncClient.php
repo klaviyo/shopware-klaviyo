@@ -39,6 +39,9 @@ class AsyncClient implements ClientInterface
     public function sendRequests(array $requests, Context $context = null): ClientResult
     {
         $this->clientResult = new ClientResult();
+        // A previous call that threw skipped the cleanup at the end of this method.
+        $this->requests = [];
+        $this->requestIndex = 0;
         $concurrency = 5;
         $pool = new Pool(
             $this->guzzleClient,
