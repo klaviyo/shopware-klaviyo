@@ -16,7 +16,7 @@ class RescheduleController extends AbstractController
         private readonly JobScheduler $jobScheduler
     ){}
 
-    #[Route(path:"/api/_action/od-job/reschedule", name:"api.od.scheduler.od.job.event.reschedule",defaults: ['auth_required' => false, 'routeScope' => ['api']], options:["seo"=>"false"], methods:["POST"])]
+    #[Route(path:"/api/_action/od-job/reschedule", name:"api.od.scheduler.od.job.event.reschedule", options:["seo"=>"false"], methods:["POST"])]
     public function rescheduleAction(Request $request)
     {
         $jobId = $request->request->all('params')['jobId'] ?? null;
